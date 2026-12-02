@@ -2382,3 +2382,106 @@ button.ho-photo:focus-visible {
   background: var(--accent-soft);
   color: var(--accent-soft-fg);
 }
+
+/* ── Polishing follow-up (متابعة أعمال الجلي) ─────────────────────────── */
+
+.pol-text {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--leading-snug);
+}
+
+.pol-table .pol-col-code {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.pol-table .pol-col-text {
+  min-width: 12rem;
+  vertical-align: top;
+}
+
+.pol-table .pol-col-stamp {
+  width: 1%;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.pol-table td {
+  vertical-align: top;
+}
+
+.pol-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.pol-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pol-list > li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.pol-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--card-pad);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: start;
+}
+
+button.pol-item {
+  cursor: pointer;
+}
+
+button.pol-item:hover {
+  background: var(--surface-2);
+}
+
+button.pol-item:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+
+.pol-item-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pol-code {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-black);
+}
+
+.pol-item-stamp {
+  margin-inline-start: auto;
+}
+
+.pol-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2);
+  font-size: var(--text-sm);
+}
+
+.pol-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  color: var(--fg-3);
+}

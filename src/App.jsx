@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { exportToExcel } from './utils/exportUtils';
 import dictionary, { translateText } from './utils/translations';
 import {
-  apiFetch, getToken, getStoredUser, setSession, clearSession, setUnauthorizedHandler
+  apiFetch, apiErrorMessage, getToken, getStoredUser, setSession, clearSession, setUnauthorizedHandler
 } from './utils/api';
 import { toast } from './utils/toast';
 import { findSection, sectionsFor } from './navigation';
@@ -22,6 +22,7 @@ import { LoadingBlock } from './components/ui';
 // Sections load on demand.
 const Dashboard = lazy(() => import('./components/Dashboard'));
 const TrackingLogs = lazy(() => import('./components/TrackingLogs'));
+const PolishingProgress = lazy(() => import('./components/PolishingProgress'));
 const MaterialsReport = lazy(() => import('./components/MaterialsReport'));
 const DailyUpdates = lazy(() => import('./components/DailyUpdates'));
 const MaterialsConsumption = lazy(() => import('./components/MaterialsConsumption'));
@@ -235,6 +236,24 @@ export default function App() {
     }
   };
 
+  const handleSavePolishing = async (id, form) => {
+    try {
+      const response = await apiFetch(`/api/nazalat/${id}/polishing`, {
+        method: 'POST',
+        body: JSON.stringify(form)
+      });
+      if (!response.ok) {
+        throw new Error(await apiErrorMessage(response, isAr ? 'تعذر حفظ متابعة الجلي.' : 'Could not save the polishing entry.'));
+      }
+      const saved = await response.json();
+      setNazalat(prev => prev.map(n => (n.id === id ? { ...n, ...saved } : n)));
+      toast.success(isAr ? 'تم حفظ متابعة الجلي' : 'Polishing entry saved');
+    } catch (err) {
+      toast.error(err.message);
+      throw err;
+    }
+  };
+
   const handleUpdateProgress = async (taskId, progressPercent, notes, completedQuantity) => {
     try {
       const response = await apiFetch(`/api/tasks/${taskId}/progress`, {
@@ -322,6 +341,15 @@ export default function App() {
             onToggleNazala={handleToggleNazala}
             onUpdateNazalaDetails={handleUpdateNazalaDetails}
             translateText={translateText}
+          />
+        );
+      case 'polishing':
+        return (
+          <PolishingProgress
+            {...common}
+            nazalat={nazalat}
+            loading={loading}
+            onSavePolishing={handleSavePolishing}
           />
         );
       case 'marble':

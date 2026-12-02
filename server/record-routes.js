@@ -312,6 +312,37 @@ export function registerRecordRoutes(app) {
       res.json({ ...saved, newStatus: status, success: true });
     }));
   }
+  // Polishing follow-up (متابعة أعمال الجلي): what was done on a downspout today,
+  // notes, and when it was last updated (set here, never taken from the client).
+  app.post('/api/nazalat/:id/polishing', requireEditor, handleRecord(async (req, res) => {
+    const old = await records.get('sub_units', req.params.id);
+    if (!old) throw missing();
+    const text = (value, label) => {
+      if (value !== undefined && typeof value !== 'string') throw invalid(`${label} غير صحيح.`);
+      const clean = String(value ?? '').trim();
+      if (clean.length > 1000) throw invalid(`${label} طويل جداً. الحد الأقصى 1000 حرف.`);
+      return clean;
+    };
+    const polish_daily = text(req.body.polish_daily ?? old.polish_daily, 'الانجاز اليومي');
+    const polish_notes = text(req.body.polish_notes ?? old.polish_notes, 'الملاحظات');
+    // Clearing both fields resets the downspout to "no entry".
+    const empty = !polish_daily && !polish_notes;
+    let saved;
+    try {
+      saved = await records.update('sub_units', old.id, {
+        polish_daily, polish_notes,
+        polish_updated_at: empty ? null : now(),
+        polish_updated_by: empty ? null : req.user.name,
+      });
+    } catch (error) {
+      if (error.code === 'SCHEMA_REQUIRED') {
+        throw new DataError(503, 'طبّق ملف supabase_polishing.sql في Supabase ثم أعد المحاولة.', 'SCHEMA_REQUIRED');
+      }
+      throw error;
+    }
+    await logActivity(`قام (${req.user.name}) بتحديث متابعة الجلي للنزلة ${old.code} (${old.zone}).`);
+    res.json({ ...saved, success: true });
+  }));
   app.post('/api/marble/:id/status', requireEditor, handleRecord(async (req, res) => {
     const saved = await records.update('marble_distribution', req.params.id, {
       status: req.body.status,
