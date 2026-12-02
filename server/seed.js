@@ -1,10 +1,11 @@
-import { initDatabase, dbRun } from './database.js';
+import { databaseReady, dbRun } from './database.js';
 import { hashPassword } from './auth.js';
 
 const seedData = async () => {
   try {
-    // 1. Initialize schema
-    await initDatabase();
+    // 1. Wait for the schema set-up that database.js starts on import (a second
+    //    initDatabase() here would race with it and fail on duplicate columns).
+    await databaseReady;
 
     console.log('Seeding default data...');
 
@@ -183,8 +184,8 @@ const seedData = async () => {
     // 5. Seed Sub-Units (113 Nazalat)
     const nazalatTaskId = taskIds['تطبيك النزلات (محدث تلقائياً)'];
 
-    // Zone A: 37 completed (A1 - A37)
-    for (let i = 1; i <= 37; i++) {
+    // Zone A: 38 items, all completed (A1 - A38)
+    for (let i = 1; i <= 38; i++) {
       await dbRun(
         'INSERT INTO sub_units (task_id, serial_number, zone, code, status, notes) VALUES (?, ?, ?, ?, ?, ?)',
         [
@@ -198,16 +199,16 @@ const seedData = async () => {
       );
     }
 
-    // Zone B: 38 items (B1 - B38). B25-B38 are completed, others are pending
-    for (let i = 1; i <= 38; i++) {
-      const isCompleted = i >= 25 && i <= 38;
+    // Zone B: 37 items (B1 - B37). B25-B37 are completed, others are pending
+    for (let i = 1; i <= 37; i++) {
+      const isCompleted = i >= 25;
       const status = isCompleted ? 'منجز' : 'متبقي';
       const notes = isCompleted ? 'مطابق لجرودات الموقع' : 'قيد التجهيز والعمل';
       await dbRun(
         'INSERT INTO sub_units (task_id, serial_number, zone, code, status, notes) VALUES (?, ?, ?, ?, ?, ?)',
         [
           nazalatTaskId,
-          37 + i,
+          38 + i,
           'Zone B',
           `B${i}`,
           status,
@@ -222,7 +223,7 @@ const seedData = async () => {
         'INSERT INTO sub_units (task_id, serial_number, zone, code, status, notes) VALUES (?, ?, ?, ?, ?, ?)',
         [
           nazalatTaskId,
-          37 + 38 + i,
+          38 + 37 + i,
           'Zone C',
           `C${i}`,
           'منجز',

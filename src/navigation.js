@@ -1,6 +1,6 @@
 import {
   BarChart3, LayoutDashboard, ClipboardList, Boxes, Layers,
-  FileText, Banknote, Receipt, MessageSquare, Users, Ruler, ClipboardCheck, History
+  FileText, Banknote, Receipt, MessageSquare, Users, Ruler, ClipboardCheck, History, Sparkles
 } from 'lucide-react';
 
 /**
@@ -31,6 +31,16 @@ export const SECTIONS = [
     titleKey: 'headerTrackingTitle',
     subtitleKey: 'headerTrackingSubtitle',
     bottom: true,
+  },
+  {
+    id: 'polishing',
+    group: 'site',
+    icon: Sparkles,
+    label: { ar: 'متابعة أعمال الجلي', en: 'Polishing Follow-up' },
+    short: { ar: 'الجلي', en: 'Polishing' },
+    titleKey: 'headerPolishingTitle',
+    subtitleKey: 'headerPolishingSubtitle',
+    bottom: false,
   },
   {
     id: 'marblex',

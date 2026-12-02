@@ -51,7 +51,7 @@ export const cloudResult = async (request, ms) => {
 const schema = {
   users: { columns: 'id email password name role session_version created_at' },
   tasks: { columns: 'id category_id name total_quantity completed_quantity progress_percent unit notes is_manual created_at' },
-  sub_units: { columns: 'id task_id serial_number zone code status notes white_marked white_extra white_applied white_date brown_marked brown_extra brown_applied brown_date created_at' },
+  sub_units: { columns: 'id task_id serial_number zone code status notes white_marked white_extra white_applied white_date brown_marked brown_extra brown_applied brown_date created_at polish_daily polish_notes polish_updated_at polish_updated_by' },
   marble_distribution: { columns: 'id zone task_name white_qty brown_qty status created_at' },
   daily_updates: { columns: 'id user_id sender_name sender_role message_text media_url media_type reply_to_id created_at' },
   materials_consumption: {
