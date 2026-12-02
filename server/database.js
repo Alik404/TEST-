@@ -225,9 +225,9 @@ export const syncFromCloudToLocal = async () => {
       await sqliteRun('DELETE FROM sub_units');
       for (const s of subRes.data) {
         await sqliteRun(
-          `INSERT OR REPLACE INTO sub_units (id, task_id, serial_number, zone, code, status, total_quantity, notes, white_marked, white_extra, white_applied, white_date, brown_marked, brown_extra, brown_applied, brown_date, polish_daily, polish_notes, polish_updated_at, polish_updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [s.id, s.task_id, s.serial_number, s.zone, s.code, s.status, s.total_quantity || 0, s.notes, s.white_marked || 0, s.white_extra || 0, s.white_applied || 0, s.white_date || '', s.brown_marked || 0, s.brown_extra || 0, s.brown_applied || 0, s.brown_date || '', s.polish_daily || '', s.polish_notes || '', s.polish_updated_at || null, s.polish_updated_by || null]
+          `INSERT OR REPLACE INTO sub_units (id, task_id, serial_number, zone, code, status, total_quantity, notes, white_marked, white_extra, white_applied, white_date, brown_marked, brown_extra, brown_applied, brown_date, polish_daily, polish_notes, polish_updated_at, polish_updated_by, polish_percent, polish_photos)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [s.id, s.task_id, s.serial_number, s.zone, s.code, s.status, s.total_quantity || 0, s.notes, s.white_marked || 0, s.white_extra || 0, s.white_applied || 0, s.white_date || '', s.brown_marked || 0, s.brown_extra || 0, s.brown_applied || 0, s.brown_date || '', s.polish_daily || '', s.polish_notes || '', s.polish_updated_at || null, s.polish_updated_by || null, s.polish_percent ?? null, JSON.stringify(Array.isArray(s.polish_photos) ? s.polish_photos : [])]
         );
       }
     }
@@ -441,7 +441,8 @@ export const initDatabase = async () => {
     }
     // Polishing follow-up (متابعة أعمال الجلي): daily achievement, notes, last update.
     for (const [name, type] of [['polish_daily', "TEXT DEFAULT ''"], ['polish_notes', "TEXT DEFAULT ''"],
-      ['polish_updated_at', 'TEXT'], ['polish_updated_by', 'TEXT']]) {
+      ['polish_updated_at', 'TEXT'], ['polish_updated_by', 'TEXT'],
+      ['polish_percent', 'INTEGER'], ['polish_photos', "TEXT DEFAULT '[]'"]]) {
       if (!subColumns.some(c => c.name === name)) await sqliteRun(`ALTER TABLE sub_units ADD COLUMN ${name} ${type}`);
     }
 

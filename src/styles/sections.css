@@ -2435,9 +2435,18 @@ button.ho-photo:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--card-pad);
+}
+
+/* The tappable part of a card (an editor opens the sheet from it). */
+.pol-item-main {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-3) var(--card-pad);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--fg);
@@ -2445,17 +2454,14 @@ button.ho-photo:focus-visible {
   text-align: start;
 }
 
-button.pol-item {
+button.pol-item-main {
   cursor: pointer;
 }
 
-button.pol-item:hover {
-  background: var(--surface-2);
-}
-
-button.pol-item:focus-visible {
+button.pol-item-main:focus-visible {
   outline: none;
-  box-shadow: inset var(--focus-ring);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
 }
 
 .pol-item-top {
@@ -2484,4 +2490,71 @@ button.pol-item:focus-visible {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   color: var(--fg-3);
+}
+
+/* Percentage over a thin bar, and photos inside a card or a table cell. */
+.pol-percent {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--size-4);
+  min-width: 4.5rem;
+}
+
+.pol-percent-figure {
+  font-weight: var(--weight-bold);
+}
+
+.pol-item .pol-percent {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pol-item .pol-percent .progress {
+  flex: 1;
+}
+
+.pol-photos .ho-photos {
+  grid-template-columns: repeat(4, 3.25rem);
+  justify-content: start;
+}
+
+.pol-table .pol-col-percent {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.pol-table .pol-col-photos {
+  vertical-align: top;
+}
+
+.pol-table .pol-col-photos .ho-photos {
+  grid-template-columns: repeat(2, 3rem);
+}
+
+.stat-grid--4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat-grid--4 .stat {
+  padding: var(--space-3);
+}
+
+.stat-grid--4 .stat-value {
+  font-size: var(--text-xl);
+}
+
+@media (min-width: 768px) {
+  .stat-grid--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stat-grid--4 .stat {
+    padding: var(--space-4);
+  }
+
+  .stat-grid--4 .stat-value {
+    font-size: var(--text-3xl);
+  }
 }

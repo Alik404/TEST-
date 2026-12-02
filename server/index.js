@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 import { dbAll, isSupabaseActive, databaseReady } from './database.js';
 import { requireAuth } from './auth.js';
 import { registerRecordRoutes } from './record-routes.js';
-import { registerHandoverRoutes } from './handover.js';
+import { registerHandoverRoutes, polishingPhotos } from './handover.js';
 import { auditContext } from './audit-context.js';
 import { registerOperations } from './operations.js';
 import { verifyLocalAttachment } from './attachments.js';
@@ -230,7 +230,7 @@ app.get('/api/nazalat', requireAuth, async (req, res) => {
 
   try {
     const rows = await dbAll(query, params);
-    res.json(rows);
+    res.json(await polishingPhotos.attach(rows));
   } catch (error) {
     console.error('Fetch nazalat error:', error);
     res.status(500).json({ error: 'حدث خطأ أثناء جلب سجلات النزلات.' });

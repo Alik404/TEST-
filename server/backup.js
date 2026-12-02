@@ -5,7 +5,7 @@ import { dataRoot } from './config.js';
 import { supabase, isSupabaseActive } from './database.js';
 import { readHandoverLocal } from './handover.js';
 import { cloudResult, DataError } from './persistence.js';
-import { DATA_TABLES, attachmentReferences, MAX_BACKUP_BYTES, digest, packBackup } from './backup-format.js';
+import { DATA_TABLES, attachmentReferences, MAX_BACKUP_BYTES, digest, packBackup, photoList } from './backup-format.js';
 
 export const sqliteCall = (db, method, sql, params = []) => new Promise((resolve, reject) => {
   db[method](sql, params, function (error, rows) { if (error) reject(error); else resolve(rows ?? { changes: this.changes }); });
@@ -46,6 +46,8 @@ export async function createBackup() {
     tables[table] = tables[table].map(row => ({ ...row, ...Object.fromEntries(keys.map(key => [key,
       typeof row[key] === 'string' ? JSON.parse(row[key]) : row[key]])) }));
   }
+  // Polishing photos are a list in the backup, whatever the storage mode saved.
+  tables.sub_units = tables.sub_units.map(row => ({ ...row, polish_photos: photoList(row.polish_photos) }));
   let size = Buffer.byteLength(JSON.stringify({ tables, handover }));
   const files = [];
   for (const ref of attachmentReferences(tables, handover).values()) {
