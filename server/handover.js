@@ -342,6 +342,49 @@ const uploadPhotos = async (noteId, parsed) => {
 
 const filesOf = (photos) => (photos || []).flatMap(p => [p.path, p.thumb].filter(Boolean));
 
+/**
+ * Photos of the polishing follow-up (متابعة أعمال الجلي) live in the same
+ * private bucket and under the same path format as handover photos, so signed
+ * links, local serving, backup and restore all work the same way.
+ */
+const photoList = (value) => {
+  let list = value;
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list); } catch { return []; }
+  }
+  return (Array.isArray(list) ? list : []).filter(p => p && typeof p.path === 'string');
+};
+
+export const polishingPhotos = {
+  max: MAX_PHOTOS,
+  list: photoList,
+  parse: parsePhotos,
+  upload: (parsed) => uploadPhotos(crypto.randomUUID(), parsed),
+  remove: (photos) => store().removePhotos(filesOf(photos)),
+  /** Rows with `polish_photos` as stored -> the same rows with signed links. */
+  attach: async (rows) => {
+    const lists = rows.map(row => photoList(row.polish_photos));
+    const files = lists.flatMap(filesOf);
+    let urls = new Map();
+    if (files.length) {
+      try {
+        urls = await store().photoUrls(files);
+      } catch (error) {
+        // A storage hiccup must never hide the downspouts themselves.
+        console.warn('Polishing photo links unavailable:', error.message || error);
+      }
+    }
+    return rows.map((row, i) => ({
+      ...row,
+      polish_photos: lists[i].map(p => ({
+        path: p.path,
+        url: urls.get(p.path) || null,
+        thumb: urls.get(p.thumb) || urls.get(p.path) || null,
+      })),
+    }));
+  },
+};
+
 // One handler wrapper: known errors keep their status, a missing table or
 // bucket becomes a clear setup message, anything else a generic 500.
 const handle = (fn, fallbackMessage) => async (req, res) => {

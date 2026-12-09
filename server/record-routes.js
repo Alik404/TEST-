@@ -3,6 +3,7 @@ import { records, findUserByEmail, logActivity, isSupabaseActive } from './datab
 import { DataError } from './persistence.js';
 import { hashPassword, verifyPassword, issueToken, publicUser, USER_ROLES, requireAuth, requireEditor, requireSuperAdmin, parseUpload } from './auth.js';
 import { saveDailyAttachment, shapeDailyMessages } from './attachments.js';
+import { polishingPhotos } from './handover.js';
 
 const now = () => new Date().toISOString();
 const newId = () => crypto.randomUUID();
@@ -313,35 +314,76 @@ export function registerRecordRoutes(app) {
     }));
   }
   // Polishing follow-up (متابعة أعمال الجلي): what was done on a downspout today,
-  // notes, and when it was last updated (set here, never taken from the client).
+  // the achievement percentage, notes, photos, and when it was last updated
+  // (set here, never taken from the client).
   app.post('/api/nazalat/:id/polishing', requireEditor, handleRecord(async (req, res) => {
     const old = await records.get('sub_units', req.params.id);
     if (!old) throw missing();
+    const body = req.body || {};
     const text = (value, label) => {
       if (value !== undefined && typeof value !== 'string') throw invalid(`${label} غير صحيح.`);
       const clean = String(value ?? '').trim();
       if (clean.length > 1000) throw invalid(`${label} طويل جداً. الحد الأقصى 1000 حرف.`);
       return clean;
     };
-    const polish_daily = text(req.body.polish_daily ?? old.polish_daily, 'الانجاز اليومي');
-    const polish_notes = text(req.body.polish_notes ?? old.polish_notes, 'الملاحظات');
-    // Clearing both fields resets the downspout to "no entry".
-    const empty = !polish_daily && !polish_notes;
+    const polish_daily = text(body.polish_daily ?? old.polish_daily, 'الانجاز اليومي');
+    const polish_notes = text(body.polish_notes ?? old.polish_notes, 'الملاحظات');
+
+    // Percentage: omitted keeps the old value, null or '' clears it.
+    const oldPercent = old.polish_percent ?? null;
+    let polish_percent = oldPercent;
+    const rawPercent = body.polish_percent;
+    if (rawPercent !== undefined) {
+      if (rawPercent === null || (typeof rawPercent === 'string' && !rawPercent.trim())) polish_percent = null;
+      else {
+        // Only a number or digits: Number([]) and Number(' ') would silently become 0.
+        const n = typeof rawPercent === 'number' ? rawPercent : (typeof rawPercent === 'string' && /^\d{1,3}$/.test(rawPercent.trim()) ? Number(rawPercent) : NaN);
+        if (!Number.isInteger(n) || n < 0 || n > 100) throw invalid('نسبة الانجاز يجب أن تكون رقماً صحيحاً من 0 إلى 100.');
+        polish_percent = n;
+      }
+    }
+
+    // Photos: `keep` lists the paths to retain (omitted keeps all), `photos` adds new ones.
+    const current = polishingPhotos.list(old.polish_photos);
+    const keepPaths = Array.isArray(body.keep) ? new Set(body.keep.map(String)) : null;
+    const kept = keepPaths ? current.filter(p => keepPaths.has(p.path)) : current;
+    const dropped = current.filter(p => !kept.includes(p));
+    const parsed = polishingPhotos.parse(body.photos);
+    if (kept.length + parsed.length > polishingPhotos.max) throw invalid(`الحد الأقصى ${polishingPhotos.max} صور للنزلة.`);
+
+    // A database that has not been upgraded yet gets a clear message, never a vague failure.
+    if (!('polish_daily' in old)) {
+      throw new DataError(503, 'طبّق ملف supabase_polishing.sql في Supabase ثم أعد المحاولة.', 'SCHEMA_REQUIRED');
+    }
+    const photosChanged = parsed.length > 0 || dropped.length > 0;
+    if ((photosChanged || polish_percent !== oldPercent) && !('polish_percent' in old && 'polish_photos' in old)) {
+      throw new DataError(503, 'طبّق ملف supabase_polishing_photos.sql في Supabase ثم أعد المحاولة.', 'SCHEMA_REQUIRED');
+    }
+
+    const added = await polishingPhotos.upload(parsed);
+    const photos = [...kept, ...added];
+    // Clearing every field resets the downspout to "no entry".
+    const empty = !polish_daily && !polish_notes && polish_percent === null && photos.length === 0;
+    const patch = {
+      polish_daily, polish_notes,
+      polish_updated_at: empty ? null : now(),
+      polish_updated_by: empty ? null : req.user.name,
+    };
+    // Only touched when they change, so text-only saves never depend on the newer columns.
+    if (polish_percent !== oldPercent) patch.polish_percent = polish_percent;
+    if (photosChanged) patch.polish_photos = photos;
+
     let saved;
     try {
-      saved = await records.update('sub_units', old.id, {
-        polish_daily, polish_notes,
-        polish_updated_at: empty ? null : now(),
-        polish_updated_by: empty ? null : req.user.name,
-      });
+      saved = await records.update('sub_units', old.id, patch);
     } catch (error) {
-      if (error.code === 'SCHEMA_REQUIRED') {
-        throw new DataError(503, 'طبّق ملف supabase_polishing.sql في Supabase ثم أعد المحاولة.', 'SCHEMA_REQUIRED');
-      }
+      await polishingPhotos.remove(added).catch(() => {});
       throw error;
     }
+    await polishingPhotos.remove(dropped).catch(error => console.warn('Polishing photo cleanup:', error.message || error));
     await logActivity(`قام (${req.user.name}) بتحديث متابعة الجلي للنزلة ${old.code} (${old.zone}).`);
-    res.json({ ...saved, success: true });
+    const [shaped] = await polishingPhotos.attach([saved]);
+    res.json({ ...shaped, success: true });
   }));
   app.post('/api/marble/:id/status', requireEditor, handleRecord(async (req, res) => {
     const saved = await records.update('marble_distribution', req.params.id, {
