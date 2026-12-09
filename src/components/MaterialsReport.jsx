@@ -4,6 +4,7 @@ import { num } from '../utils/format';
 import { buildReport, openReport, h, docCode } from '../utils/report';
 import { canEdit } from '../navigation';
 import { StatCard, Modal, Field, Chips } from './ui';
+import useMediaQuery, { WIDE } from '../hooks/useMediaQuery';
 
 const ZONES = ['Zone A', 'Zone B', 'Zone C'];
 const PALLET = 198; // pieces per pallet (سكيبة)
@@ -165,7 +166,30 @@ export default function MaterialsReport({ marble, nazalat, user, onUpdateMarbleS
 
 const fmtShare = (v) => num(v, { decimals: Number.isInteger(v) ? 0 : 1 });
 
+/** Colour of each source, used for its columns, chips and the mix bar. */
+const TONE = { sky: 'sky', tri: 'tri', sc: 'sc' };
+
+/** A count; zero reads as a faint dash so the real figures stand out. */
+const Qty = ({ v }) => (v ? <span className="num">{num(v)}</span> : <span className="mr-zero" aria-label="0">–</span>);
+
+/** White / walnut dot used instead of repeating the colour names. */
+const Dot = ({ colour, label }) => (
+  <span className={`mr-dot mr-dot--${colour}`} role="img" aria-label={label} title={label} />
+);
+
+/** Share of each source in a downspout's total, as one thin bar. */
+function MixBar({ r }) {
+  if (!r.total) return null;
+  const parts = [['sky', r.skyW + r.skyB], ['tri', r.triW + r.triB], ['sc', r.scW + r.scB]];
+  return (
+    <span className="mr-mix" aria-hidden="true">
+      {parts.map(([k, v]) => v > 0 && <span key={k} className={`mr-mix-${k}`} style={{ flexGrow: v }} />)}
+    </span>
+  );
+}
+
 function DownspoutDetail({ list, nazalat, isAr, lang }) {
+  const wide = useMediaQuery(WIDE);
   const [zone, setZone] = useState('all');
   const detail = useMemo(() => buildDetail(list, Array.isArray(nazalat) ? nazalat : []), [list, nazalat]);
   if (!detail.length) return null;
@@ -176,22 +200,35 @@ function DownspoutDetail({ list, nazalat, isAr, lang }) {
   });
 
   return (
-    <section className="card" aria-labelledby="mr-detail-title">
+    <section className="card mr-detail-card" aria-labelledby="mr-detail-title">
       <div className="card-header card-header--divided">
         <div>
           <h2 className="card-title" id="mr-detail-title">{isAr ? 'التوزيع التفصيلي لكل نزلة' : 'Per-downspout distribution'}</h2>
-          <p className="card-subtitle">
-            {isAr
-              ? 'السكاي لايت مسجل لكل نزلة، ورؤوس المثلثات مقسومة بالتساوي على نزلات الزون، وتطبيق المتفرقات من سجل النزلات.'
-              : 'Skylight is recorded per downspout, triangle heads are split equally over the zone, scattered application comes from the downspouts log.'}
-          </p>
+          <p className="card-subtitle">{isAr ? 'من أين جاءت قطع كل نزلة، بثلاثة ألوان.' : 'Where each downspout\'s pieces came from, in three colours.'}</p>
         </div>
         <button type="button" className="btn btn--secondary" onClick={print}>
           <Printer size={18} aria-hidden="true" />
           {isAr ? 'تقرير PDF' : 'PDF report'}
         </button>
       </div>
-      <div className="card-body">
+      <div className="card-body stack-sm">
+        <ul className="mr-legend" aria-label={isAr ? 'دليل الألوان' : 'Colour key'}>
+          {SOURCES.map(src => (
+            <li key={src.key} className={`mr-legend-item mr-tone-${TONE[src.key]}`}>
+              <span className="mr-legend-swatch" aria-hidden="true" />
+              <span className="mr-legend-name">{isAr ? src.ar : src.en}</span>
+              <span className="mr-legend-note">
+                {src.key === 'sky' && (isAr ? 'مسجل لكل نزلة' : 'recorded per downspout')}
+                {src.key === 'tri' && (isAr ? 'حصة متساوية من مجموع الزون' : 'equal share of the zone total')}
+                {src.key === 'sc' && (isAr ? 'من سجل النزلات' : 'from the downspouts log')}
+              </span>
+            </li>
+          ))}
+          <li className="mr-legend-item mr-legend-colours">
+            <Dot colour="white" label={isAr ? 'أبيض' : 'White'} /> {isAr ? 'أبيض' : 'White'}
+            <Dot colour="brown" label={isAr ? 'جوزي' : 'Walnut'} /> {isAr ? 'جوزي' : 'Walnut'}
+          </li>
+        </ul>
         <Chips
           label={isAr ? 'تصفية حسب المنطقة' : 'Filter by zone'}
           value={zone}
@@ -202,72 +239,144 @@ function DownspoutDetail({ list, nazalat, isAr, lang }) {
           ]}
         />
       </div>
-      <div className="table-wrap">
-        <table className="dt dt--grouped dt--dense mr-detail">
-          <thead>
-            <tr>
-              <th rowSpan={2}>{isAr ? 'النزلة' : 'Downspout'}</th>
-              {SOURCES.map(src => <th key={src.key} colSpan={2} className="c-center th-group">{isAr ? src.ar : src.en}</th>)}
-              <th rowSpan={2} className="c-num">{isAr ? 'المجموع' : 'Total'}</th>
-            </tr>
-            <tr>
-              {SOURCES.flatMap(src => [
-                <th key={`${src.key}w`} className="c-num">{isAr ? 'أبيض' : 'White'}</th>,
-                <th key={`${src.key}b`} className="c-num">{isAr ? 'جوزي' : 'Walnut'}</th>,
-              ])}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map(g => (
-              <DetailZone key={g.zone} group={g} isAr={isAr} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+
+      {shown.map(g => (
+        <div key={g.zone} className="mr-zone">
+          <ZoneSummary group={g} isAr={isAr} />
+          {wide ? <DetailTable group={g} isAr={isAr} /> : <DetailCards group={g} isAr={isAr} />}
+        </div>
+      ))}
     </section>
   );
 }
 
-function DetailZone({ group, isAr }) {
-  const { totals: t } = group;
+/** Zone heading with one coloured tile per source and the zone total. */
+function ZoneSummary({ group, isAr }) {
+  const t = group.totals;
+  const tiles = [
+    ['sky', t.skyW, t.skyB],
+    ['tri', t.triW, t.triB],
+    ['sc', t.scW, t.scB],
+  ];
   return (
-    <>
-      <tr className="group-row">
-        <td colSpan={8}>
-          <div className="group-row-inner">
-            <span>{zoneLabel(group.zone, isAr)} · <span className="num">{group.rows.length}</span> {isAr ? 'نزلة' : 'downspouts'}</span>
-            <span className="muted">
-              {isAr ? 'حصة رؤوس المثلثات لكل نزلة' : 'Triangle share per downspout'}: {isAr ? 'أبيض' : 'white'} <span className="num">{fmtShare(group.perUnit.w)}</span> · {isAr ? 'جوزي' : 'walnut'} <span className="num">{fmtShare(group.perUnit.b)}</span>
-            </span>
-          </div>
-          {group.gaps.map(gap => (
-            <div key={gap.label.key} className="mr-gap">
-              <AlertCircle size={14} aria-hidden="true" />
-              {isAr
-                ? `${gap.label.ar}: مجموع النزلات ${num(gap.rows)} والمسجل في جدول التوزيع ${num(gap.recorded)}`
-                : `${gap.label.en}: downspouts add up to ${num(gap.rows)}, the distribution table holds ${num(gap.recorded)}`}
+    <div className="mr-zone-head">
+      <div className="mr-zone-title">
+        <h3>{zoneLabel(group.zone, isAr)}</h3>
+        <span className="muted text-sm"><span className="num">{group.rows.length}</span> {isAr ? 'نزلة' : 'downspouts'}</span>
+        <span className="mr-zone-total"><span className="num">{num(t.total)}</span> {isAr ? 'قطعة' : 'pcs'}</span>
+      </div>
+      <div className="mr-tiles">
+        {tiles.map(([k, w, b]) => {
+          const src = SOURCES.find(s => s.key === k);
+          return (
+            <div key={k} className={`mr-tile mr-tone-${TONE[k]}`}>
+              <span className="mr-tile-name">{isAr ? src.ar : src.en}</span>
+              <span className="mr-tile-value num">{num(w + b)}</span>
+              <span className="mr-tile-split">
+                <Dot colour="white" label={isAr ? 'أبيض' : 'White'} /><span className="num">{num(w)}</span>
+                <Dot colour="brown" label={isAr ? 'جوزي' : 'Walnut'} /><span className="num">{num(b)}</span>
+              </span>
+              {k === 'tri' && (
+                <span className="mr-tile-note">
+                  {isAr ? 'لكل نزلة' : 'per downspout'} <span className="num">{fmtShare(group.perUnit.w)}</span> / <span className="num">{fmtShare(group.perUnit.b)}</span>
+                </span>
+              )}
             </div>
-          ))}
-        </td>
-      </tr>
-      {group.rows.map(r => (
-        <tr key={r.id}>
-          <td className="c-strong"><span className="num">{r.code}</span></td>
-          <td className="c-num">{num(r.skyW)}</td>
-          <td className="c-num">{num(r.skyB)}</td>
-          <td className="c-num">{num(r.triW)}</td>
-          <td className="c-num">{num(r.triB)}</td>
-          <td className="c-num">{num(r.scW)}</td>
-          <td className="c-num">{num(r.scB)}</td>
-          <td className="c-num c-strong text-accent">{num(r.total)}</td>
-        </tr>
+          );
+        })}
+      </div>
+      {group.gaps.map(gap => (
+        <div key={gap.label.key} className="mr-gap" role="note">
+          <AlertCircle size={14} aria-hidden="true" />
+          {isAr
+            ? `${gap.label.ar}: مجموع النزلات ${num(gap.rows)} والمسجل في جدول التوزيع ${num(gap.recorded)}`
+            : `${gap.label.en}: downspouts add up to ${num(gap.rows)}, the distribution table holds ${num(gap.recorded)}`}
+        </div>
       ))}
-      <tr className="subtotal-row">
-        <td>{isAr ? 'مجموع' : 'Total'} {zoneLabel(group.zone, isAr)}</td>
-        {['skyW', 'skyB', 'triW', 'triB', 'scW', 'scB'].map(k => <td key={k} className="c-num">{num(t[k])}</td>)}
-        <td className="c-num text-accent">{num(t.total)}</td>
-      </tr>
-    </>
+    </div>
+  );
+}
+
+/** Wide screens: a table whose column groups carry the source colours. */
+function DetailTable({ group, isAr }) {
+  const t = group.totals;
+  const white = isAr ? 'أبيض' : 'White';
+  const brown = isAr ? 'جوزي' : 'Walnut';
+  return (
+    <div className="table-wrap">
+      <table className="dt dt--dense mr-table">
+        <thead>
+          <tr>
+            <th rowSpan={2} className="mr-col-code">{isAr ? 'النزلة' : 'Downspout'}</th>
+            {SOURCES.map(src => <th key={src.key} colSpan={2} className={`mr-th-group mr-tone-${TONE[src.key]}`}>{isAr ? src.ar : src.en}</th>)}
+            <th rowSpan={2} className="mr-col-total">{isAr ? 'المجموع' : 'Total'}</th>
+          </tr>
+          <tr>
+            {SOURCES.flatMap(src => [
+              <th key={`${src.key}w`} className={`mr-th-sub mr-tone-${TONE[src.key]}`}><Dot colour="white" label={white} /></th>,
+              <th key={`${src.key}b`} className={`mr-th-sub mr-tone-${TONE[src.key]} mr-edge`}><Dot colour="brown" label={brown} /></th>,
+            ])}
+          </tr>
+        </thead>
+        <tbody>
+          {group.rows.map(r => (
+            <tr key={r.id}>
+              <th scope="row" className="mr-col-code"><span className="num">{r.code}</span></th>
+              <td className="mr-cell mr-tone-sky"><Qty v={r.skyW} /></td>
+              <td className="mr-cell mr-tone-sky mr-edge"><Qty v={r.skyB} /></td>
+              <td className="mr-cell mr-tone-tri"><Qty v={r.triW} /></td>
+              <td className="mr-cell mr-tone-tri mr-edge"><Qty v={r.triB} /></td>
+              <td className="mr-cell mr-tone-sc"><Qty v={r.scW} /></td>
+              <td className="mr-cell mr-tone-sc mr-edge"><Qty v={r.scB} /></td>
+              <td className="mr-col-total">
+                <span className="num">{num(r.total)}</span>
+                <MixBar r={r} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" className="mr-col-code">{isAr ? 'المجموع' : 'Total'}</th>
+            {['skyW', 'skyB', 'triW', 'triB', 'scW', 'scB'].map((k, i) => (
+              <td key={k} className={`mr-cell mr-tone-${['sky', 'sky', 'tri', 'tri', 'sc', 'sc'][i]}${i % 2 ? ' mr-edge' : ''}`}><span className="num">{num(t[k])}</span></td>
+            ))}
+            <td className="mr-col-total"><span className="num">{num(t.total)}</span></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+/** Phones: one card per downspout, a coloured line per source. */
+function DetailCards({ group, isAr }) {
+  return (
+    <ul className="mr-cards">
+      {group.rows.map(r => (
+        <li key={r.id} className="mr-card">
+          <div className="mr-card-head">
+            <span className="mr-card-code num">{r.code}</span>
+            <span className="mr-card-total"><span className="num">{num(r.total)}</span> {isAr ? 'قطعة' : 'pcs'}</span>
+          </div>
+          <MixBar r={r} />
+          <dl className="mr-card-lines">
+            {[['sky', r.skyW, r.skyB], ['tri', r.triW, r.triB], ['sc', r.scW, r.scB]].map(([k, w, b]) => {
+              const src = SOURCES.find(s => s.key === k);
+              return (
+                <div key={k} className={`mr-card-line mr-tone-${TONE[k]}`}>
+                  <dt>{isAr ? src.ar : src.en}</dt>
+                  <dd>
+                    <Dot colour="white" label={isAr ? 'أبيض' : 'White'} /><Qty v={w} />
+                    <Dot colour="brown" label={isAr ? 'جوزي' : 'Walnut'} /><Qty v={b} />
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -405,13 +514,21 @@ function buildDetailReport({ groups, zone, lang }) {
   const headGroups = [{ label: '', span: 1 }, ...SOURCES.map(src => ({ label: isAr ? src.ar : src.en, span: 2 })), { label: '', span: 1 }];
   const grand = Object.fromEntries([...keys, 'total'].map(k => [k, groups.reduce((s, g) => s + g.totals[k], 0)]));
 
-  const sections = groups.map((g, i) => h.section(zoneLabel(g.zone, isAr), h.table({
+  const dash = (v) => (v ? num(v) : { v: '–', tone: 'muted' });
+  const w = isAr ? 'أبيض' : 'white';
+  const bn = isAr ? 'جوزي' : 'walnut';
+  const sections = groups.map((g, i) => h.section(zoneLabel(g.zone, isAr), h.raw(String(h.kpis([
+    { label: isAr ? 'السكاي لايت' : 'Skylight', value: num(g.totals.skyW + g.totals.skyB), sub: `${w} ${num(g.totals.skyW)} · ${bn} ${num(g.totals.skyB)}` },
+    { label: isAr ? 'رؤوس المثلثات' : 'Triangle heads', value: num(g.totals.triW + g.totals.triB), sub: `${w} ${num(g.totals.triW)} · ${bn} ${num(g.totals.triB)}` },
+    { label: isAr ? 'تطبيق المتفرقات' : 'Scattered', value: num(g.totals.scW + g.totals.scB), sub: `${w} ${num(g.totals.scW)} · ${bn} ${num(g.totals.scB)}` },
+    { label: isAr ? 'مجموع المنطقة' : 'Zone total', value: num(g.totals.total), tone: 'success' },
+  ])) + String(h.table({
     columns,
     groups: headGroups,
     compact: true,
-    rows: g.rows.map(r => [{ v: r.code, strong: true }, ...keys.map(k => num(r[k])), { v: num(r.total), strong: true }]),
+    rows: g.rows.map(r => [{ v: r.code, strong: true }, ...keys.map(k => dash(r[k])), { v: num(r.total), strong: true }]),
     foot: [{ v: isAr ? 'المجموع' : 'Total', strong: true }, ...keys.map(k => num(g.totals[k])), num(g.totals.total)],
-  }), {
+  }))), {
     index: i + 1,
     note: `${g.rows.length} ${isAr ? 'نزلة' : 'downspouts'} · ${isAr ? 'حصة رؤوس المثلثات لكل نزلة' : 'triangle share'} ${fmtShare(g.perUnit.w)} / ${fmtShare(g.perUnit.b)}`,
   })).map(String).join('');
