@@ -237,19 +237,19 @@ const seedData = async () => {
     const marbleDist = [
       // Zone A
       { zone: 'Zone A', task: 'اعمال السكاي لايت', white: 365, brown: 133, status: 'مكتمل هندسياً (الشربتة مكتملة %100)' },
-      { zone: 'Zone A', task: 'تطبيك النزلات', white: 1083, brown: 240, status: 'مكتمل من الكوادر' },
+      { zone: 'Zone A', task: 'تطبيق المتفرقات', white: 1083, brown: 240, status: 'مكتمل من الكوادر' },
       { zone: 'Zone A', task: 'استبدال رؤوس المثلثات', white: 980, brown: 707, status: 'مكتمل بالكامل مع الاستبدال' },
       { zone: 'Zone A', task: 'شربت رؤوس المثلثات', white: null, brown: null, status: 'مكتمل بالكامل' },
       { zone: 'Zone A', task: 'شربتة النزلات', white: null, brown: null, status: 'واصل %96 (باقي مثلثات الجوينات الطولية فقط)' },
       // Zone B
       { zone: 'Zone B', task: 'أعمال السكاي لايت', white: 500, brown: 224, status: 'مكتمل ومستقر الشربتة مكتملة %100' },
-      { zone: 'Zone B', task: 'تطبيك النزلات', white: 219, brown: 415, status: 'مكتمل ومستقر' },
+      { zone: 'Zone B', task: 'تطبيق المتفرقات', white: 219, brown: 415, status: 'مكتمل ومستقر' },
       { zone: 'Zone B', task: 'استبدال رؤوس المثلثات', white: 1073, brown: 222, status: 'مكتمل بالكامل (لا يوجد استبدال مطلوب)' },
       { zone: 'Zone B', task: 'شربت رؤوس المثلثات', white: null, brown: null, status: 'مكتمل بالكامل' },
       { zone: 'Zone B', task: 'شربتة النزلات', white: null, brown: null, status: 'لم تبدأ بعد' },
       // Zone C
       { zone: 'Zone C', task: 'اعمال السكاي لايت', white: 475, brown: 313, status: 'مكتمل ومطابق الشربتة مكتملة %100' },
-      { zone: 'Zone C', task: 'تطبيك النزلات', white: 2141, brown: 2592, status: 'مكتمل ومطابق' },
+      { zone: 'Zone C', task: 'تطبيق المتفرقات', white: 2141, brown: 2592, status: 'مكتمل ومطابق' },
       { zone: 'Zone C', task: 'استبدال رؤوس المثلثات', white: 2105, brown: 1826, status: 'مكتمل بالكامل مع الاستبدال' },
       { zone: 'Zone C', task: 'شربت رؤوس المثلثات', white: null, brown: null, status: 'مكتمل بالكامل' },
       { zone: 'Zone C', task: 'شريتة النزلات', white: null, brown: null, status: 'مشربت لغاية النزلة رقم 21' }

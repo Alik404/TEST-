@@ -2558,3 +2558,13 @@ button.pol-item-main:focus-visible {
     font-size: var(--text-3xl);
   }
 }
+
+/* Marble distribution: per-downspout detail. */
+.mr-detail .group-row .mr-gap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+  color: var(--warn);
+  font-weight: var(--weight-bold);
+}

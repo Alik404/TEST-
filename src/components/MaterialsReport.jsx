@@ -3,7 +3,7 @@ import { Layers, CheckCircle2, AlertCircle, Save, Printer, Pencil } from 'lucide
 import { num } from '../utils/format';
 import { buildReport, openReport, h, docCode } from '../utils/report';
 import { canEdit } from '../navigation';
-import { StatCard, Modal, Field } from './ui';
+import { StatCard, Modal, Field, Chips } from './ui';
 
 const ZONES = ['Zone A', 'Zone B', 'Zone C'];
 const PALLET = 198; // pieces per pallet (سكيبة)
@@ -13,9 +13,59 @@ const palletText = (total, isAr) => (isAr
   ? `${num(Math.floor(total / PALLET))} سكيبة · ${num(total % PALLET)} فرط`
   : `${num(Math.floor(total / PALLET))} pallets · ${num(total % PALLET)} loose`);
 const isSettled = (s) => Boolean(s) && (s.includes('مكتمل') || s.includes('Completed') || s.includes('مستقر'));
+const isSkylight = (name) => String(name || '').includes('السكاي لايت');
+const isTriangleReplacement = (name) => String(name || '').includes('استبدال رؤوس المثلثات');
+const isScattered = (name) => ['تطبيق المتفرقات', 'تطبيك النزلات'].includes(String(name || '').trim());
+
+/** A zone total split over its downspouts: equal shares, the remainder one piece each from the first. */
+const share = (total, count, index) => (count ? Math.floor(total / count) + (index < total % count ? 1 : 0) : 0);
+
+const SOURCES = [
+  { key: 'sky', ar: 'السكاي لايت', en: 'Skylight' },
+  { key: 'tri', ar: 'رؤوس المثلثات', en: 'Triangle heads' },
+  { key: 'sc', ar: 'تطبيق المتفرقات', en: 'Scattered application' },
+];
+
+/**
+ * Per-downspout detail of each zone: skylight pieces stored on the downspout,
+ * the zone's triangle-head replacement divided equally, and the scattered
+ * application from the downspouts log.
+ */
+function buildDetail(list, nazalat) {
+  return ZONES.map(zone => {
+    const units = nazalat.filter(n => n.zone === zone)
+      .sort((a, b) => (Number(a.serial_number) || 0) - (Number(b.serial_number) || 0));
+    if (!units.length) return null;
+    const row = (test) => list.find(i => i.zone === zone && test(i.task_name)) || {};
+    const tri = row(isTriangleReplacement);
+    const rows = units.map((n, i) => {
+      const r = {
+        id: n.id, code: n.code,
+        skyW: Number(n.skylight_white) || 0, skyB: Number(n.skylight_brown) || 0,
+        triW: share(tri.white_qty || 0, units.length, i), triB: share(tri.brown_qty || 0, units.length, i),
+        scW: Number(n.white_applied) || 0, scB: Number(n.brown_applied) || 0,
+      };
+      r.total = r.skyW + r.skyB + r.triW + r.triB + r.scW + r.scB;
+      return r;
+    });
+    const sum = (key) => rows.reduce((s, r) => s + r[key], 0);
+    const totals = Object.fromEntries(['skyW', 'skyB', 'triW', 'triB', 'scW', 'scB', 'total'].map(k => [k, sum(k)]));
+    const recorded = (test) => { const r = row(test); return (r.white_qty || 0) + (r.brown_qty || 0); };
+    return {
+      zone, rows, totals,
+      perUnit: { w: (tri.white_qty || 0) / units.length, b: (tri.brown_qty || 0) / units.length },
+      // Where the downspouts do not add up to what the distribution table holds.
+      gaps: [
+        { label: SOURCES[0], rows: totals.skyW + totals.skyB, recorded: recorded(isSkylight) },
+        { label: SOURCES[2], rows: totals.scW + totals.scB, recorded: recorded(isScattered) },
+      ].filter(g => g.rows !== g.recorded),
+    };
+  }).filter(Boolean);
+}
+
 const rowTotal = (i) => (i.white_qty !== null || i.brown_qty !== null ? (i.white_qty || 0) + (i.brown_qty || 0) : null);
 
-export default function MaterialsReport({ marble, user, onUpdateMarbleStatus, t, lang, translateText }) {
+export default function MaterialsReport({ marble, nazalat, user, onUpdateMarbleStatus, t, lang, translateText }) {
   const isAr = lang === 'ar';
   const editable = canEdit(user);
   const tr = (x) => translateText(x, lang);
@@ -107,7 +157,117 @@ export default function MaterialsReport({ marble, user, onUpdateMarbleStatus, t,
           setEditing(null);
         }}
       />
+
+      <DownspoutDetail list={list} nazalat={nazalat} isAr={isAr} lang={lang} />
     </div>
+  );
+}
+
+const fmtShare = (v) => num(v, { decimals: Number.isInteger(v) ? 0 : 1 });
+
+function DownspoutDetail({ list, nazalat, isAr, lang }) {
+  const [zone, setZone] = useState('all');
+  const detail = useMemo(() => buildDetail(list, Array.isArray(nazalat) ? nazalat : []), [list, nazalat]);
+  if (!detail.length) return null;
+  const shown = detail.filter(g => zone === 'all' || g.zone === zone);
+  const print = () => openReport(buildDetailReport({ groups: shown, zone, lang }), {
+    title: isAr ? 'التوزيع التفصيلي لكل نزلة' : 'Per-downspout distribution',
+    orientation: 'portrait',
+  });
+
+  return (
+    <section className="card" aria-labelledby="mr-detail-title">
+      <div className="card-header card-header--divided">
+        <div>
+          <h2 className="card-title" id="mr-detail-title">{isAr ? 'التوزيع التفصيلي لكل نزلة' : 'Per-downspout distribution'}</h2>
+          <p className="card-subtitle">
+            {isAr
+              ? 'السكاي لايت مسجل لكل نزلة، ورؤوس المثلثات مقسومة بالتساوي على نزلات الزون، وتطبيق المتفرقات من سجل النزلات.'
+              : 'Skylight is recorded per downspout, triangle heads are split equally over the zone, scattered application comes from the downspouts log.'}
+          </p>
+        </div>
+        <button type="button" className="btn btn--secondary" onClick={print}>
+          <Printer size={18} aria-hidden="true" />
+          {isAr ? 'تقرير PDF' : 'PDF report'}
+        </button>
+      </div>
+      <div className="card-body">
+        <Chips
+          label={isAr ? 'تصفية حسب المنطقة' : 'Filter by zone'}
+          value={zone}
+          onChange={setZone}
+          options={[
+            { value: 'all', label: isAr ? 'كل المناطق' : 'All zones' },
+            ...detail.map(g => ({ value: g.zone, label: zoneLabel(g.zone, isAr), count: g.rows.length })),
+          ]}
+        />
+      </div>
+      <div className="table-wrap">
+        <table className="dt dt--grouped dt--dense mr-detail">
+          <thead>
+            <tr>
+              <th rowSpan={2}>{isAr ? 'النزلة' : 'Downspout'}</th>
+              {SOURCES.map(src => <th key={src.key} colSpan={2} className="c-center th-group">{isAr ? src.ar : src.en}</th>)}
+              <th rowSpan={2} className="c-num">{isAr ? 'المجموع' : 'Total'}</th>
+            </tr>
+            <tr>
+              {SOURCES.flatMap(src => [
+                <th key={`${src.key}w`} className="c-num">{isAr ? 'أبيض' : 'White'}</th>,
+                <th key={`${src.key}b`} className="c-num">{isAr ? 'جوزي' : 'Walnut'}</th>,
+              ])}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(g => (
+              <DetailZone key={g.zone} group={g} isAr={isAr} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function DetailZone({ group, isAr }) {
+  const { totals: t } = group;
+  return (
+    <>
+      <tr className="group-row">
+        <td colSpan={8}>
+          <div className="group-row-inner">
+            <span>{zoneLabel(group.zone, isAr)} · <span className="num">{group.rows.length}</span> {isAr ? 'نزلة' : 'downspouts'}</span>
+            <span className="muted">
+              {isAr ? 'حصة رؤوس المثلثات لكل نزلة' : 'Triangle share per downspout'}: {isAr ? 'أبيض' : 'white'} <span className="num">{fmtShare(group.perUnit.w)}</span> · {isAr ? 'جوزي' : 'walnut'} <span className="num">{fmtShare(group.perUnit.b)}</span>
+            </span>
+          </div>
+          {group.gaps.map(gap => (
+            <div key={gap.label.key} className="mr-gap">
+              <AlertCircle size={14} aria-hidden="true" />
+              {isAr
+                ? `${gap.label.ar}: مجموع النزلات ${num(gap.rows)} والمسجل في جدول التوزيع ${num(gap.recorded)}`
+                : `${gap.label.en}: downspouts add up to ${num(gap.rows)}, the distribution table holds ${num(gap.recorded)}`}
+            </div>
+          ))}
+        </td>
+      </tr>
+      {group.rows.map(r => (
+        <tr key={r.id}>
+          <td className="c-strong"><span className="num">{r.code}</span></td>
+          <td className="c-num">{num(r.skyW)}</td>
+          <td className="c-num">{num(r.skyB)}</td>
+          <td className="c-num">{num(r.triW)}</td>
+          <td className="c-num">{num(r.triB)}</td>
+          <td className="c-num">{num(r.scW)}</td>
+          <td className="c-num">{num(r.scB)}</td>
+          <td className="c-num c-strong text-accent">{num(r.total)}</td>
+        </tr>
+      ))}
+      <tr className="subtotal-row">
+        <td>{isAr ? 'مجموع' : 'Total'} {zoneLabel(group.zone, isAr)}</td>
+        {['skyW', 'skyB', 'triW', 'triB', 'scW', 'scB'].map(k => <td key={k} className="c-num">{num(t[k])}</td>)}
+        <td className="c-num text-accent">{num(t.total)}</td>
+      </tr>
+    </>
   );
 }
 
@@ -230,6 +390,46 @@ function MarbleEditSheet({ item, lang, t, tr, suggestions, onClose, onSave }) {
 }
 
 // ── PDF ───────────────────────────────────────────────────────────────────
+
+function buildDetailReport({ groups, zone, lang }) {
+  const isAr = lang === 'ar';
+  const keys = ['skyW', 'skyB', 'triW', 'triB', 'scW', 'scB'];
+  const columns = [
+    { label: isAr ? 'النزلة' : 'Code', align: 'center', width: '14mm' },
+    ...SOURCES.flatMap(() => [
+      { label: isAr ? 'أبيض' : 'White', align: 'center' },
+      { label: isAr ? 'جوزي' : 'Walnut', align: 'center' },
+    ]),
+    { label: isAr ? 'المجموع' : 'Total', align: 'center', width: '18mm' },
+  ];
+  const headGroups = [{ label: '', span: 1 }, ...SOURCES.map(src => ({ label: isAr ? src.ar : src.en, span: 2 })), { label: '', span: 1 }];
+  const grand = Object.fromEntries([...keys, 'total'].map(k => [k, groups.reduce((s, g) => s + g.totals[k], 0)]));
+
+  const sections = groups.map((g, i) => h.section(zoneLabel(g.zone, isAr), h.table({
+    columns,
+    groups: headGroups,
+    compact: true,
+    rows: g.rows.map(r => [{ v: r.code, strong: true }, ...keys.map(k => num(r[k])), { v: num(r.total), strong: true }]),
+    foot: [{ v: isAr ? 'المجموع' : 'Total', strong: true }, ...keys.map(k => num(g.totals[k])), num(g.totals.total)],
+  }), {
+    index: i + 1,
+    note: `${g.rows.length} ${isAr ? 'نزلة' : 'downspouts'} · ${isAr ? 'حصة رؤوس المثلثات لكل نزلة' : 'triangle share'} ${fmtShare(g.perUnit.w)} / ${fmtShare(g.perUnit.b)}`,
+  })).map(String).join('');
+
+  return buildReport({
+    lang,
+    title: isAr ? 'التوزيع التفصيلي للمرمر لكل نزلة' : 'Marble Distribution per Downspout',
+    subtitle: zone === 'all' ? (isAr ? 'جميع المناطق' : 'All zones') : zoneLabel(zone, isAr),
+    code: docCode('MRD'),
+    meta: [
+      { label: isAr ? 'السكاي لايت' : 'Skylight', value: num(grand.skyW + grand.skyB) },
+      { label: isAr ? 'رؤوس المثلثات' : 'Triangle heads', value: num(grand.triW + grand.triB) },
+      { label: isAr ? 'تطبيق المتفرقات' : 'Scattered application', value: num(grand.scW + grand.scB) },
+      { label: isAr ? 'المجموع' : 'Total', value: num(grand.total) },
+    ],
+    body: sections,
+  });
+}
 
 function buildMarbleReport({ zones, totals, lang, tr }) {
   const isAr = lang === 'ar';
